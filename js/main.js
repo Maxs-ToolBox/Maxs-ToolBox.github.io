@@ -164,6 +164,40 @@ function newWorld(bg, fog) {
   return scene;
 }
 
+// ---- Geometry merging ------------------------------------------------
+// Static parts that share a material are baked into one BufferGeometry, transforms
+// applied to the vertices, so a whole set of them costs a single draw call.
+const _part = new THREE.Object3D();
+function part(geometry, x, y, z, rx = 0, ry = 0, rz = 0, parent = null) {
+  _part.position.set(x, y, z); _part.rotation.set(rx, ry, rz); _part.updateMatrix();
+  const matrix = _part.matrix.clone();
+  if (parent) matrix.premultiply(parent);
+  return { geometry, matrix };
+}
+function mergeGeometries(parts) {
+  const geos = parts.map(({ geometry, matrix }) => geometry.clone().applyMatrix4(matrix));
+  const names = ["position", "normal", "uv"].filter((n) => geos.every((g) => g.attributes[n]));
+  let vCount = 0, iCount = 0;
+  for (const g of geos) { vCount += g.attributes.position.count; iCount += g.index ? g.index.count : g.attributes.position.count; }
+  const arrays = Object.fromEntries(names.map((n) => [n, new Float32Array(vCount * geos[0].attributes[n].itemSize)]));
+  const index = new (vCount > 65535 ? Uint32Array : Uint16Array)(iCount);
+  let vo = 0, io = 0;
+  for (const g of geos) {
+    const c = g.attributes.position.count;
+    for (const n of names) arrays[n].set(g.attributes[n].array, vo * g.attributes[n].itemSize);
+    if (g.index) for (let i = 0; i < g.index.count; i++) index[io++] = g.index.array[i] + vo;
+    else for (let i = 0; i < c; i++) index[io++] = vo + i;
+    vo += c;
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  for (const n of names) out.setAttribute(n, new THREE.BufferAttribute(arrays[n], geos[0].attributes[n].itemSize));
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  out.computeBoundingSphere();
+  return out;
+}
+const mergedMesh = (parts, material) => new THREE.Mesh(mergeGeometries(parts), material);
+
 // =====================================================================
 //  Worlds
 // =====================================================================
@@ -182,10 +216,11 @@ function buildHall() {
   scene.add(f);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(16, HALL_LEN), new THREE.MeshStandardMaterial({ color: 0x080a12 }));
   ceil.rotation.x = Math.PI / 2; ceil.position.set(0, 4.4, HALL_MID); scene.add(ceil);
-  const strip = new THREE.MeshBasicMaterial({ color: 0x5d7aa6 });
-  for (const x of [-5.6, -1.2, 1.2, 5.6]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.02, HALL_LEN), strip); s.position.set(x, 4.35, HALL_MID); scene.add(s); }
+  const stripGeo = new THREE.BoxGeometry(0.04, 0.02, HALL_LEN);
+  scene.add(mergedMesh([-5.6, -1.2, 1.2, 5.6].map((x) => part(stripGeo, x, 4.35, HALL_MID)), new THREE.MeshBasicMaterial({ color: 0x5d7aa6 })));
   // end walls
-  for (const z of [HALL_START + 0.5, HALL_END - 0.5]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(16, 5), new THREE.MeshStandardMaterial({ color: 0x0a0d16 })); w.position.set(0, 2.2, z); w.rotation.y = z > 0 ? Math.PI : 0; scene.add(w); }
+  const wallGeo = new THREE.PlaneGeometry(16, 5);
+  scene.add(mergedMesh([HALL_START + 0.5, HALL_END - 0.5].map((z) => part(wallGeo, 0, 2.2, z, 0, z > 0 ? Math.PI : 0)), new THREE.MeshStandardMaterial({ color: 0x0a0d16 })));
 
   // racks
   const RW = 1.2, RH = 2.5, RD = 1.1, RX = 6.3, n = Math.floor(HALL_LEN / RW);
@@ -223,18 +258,19 @@ function buildHall() {
   // pedestals for the photos, alternating sides of the aisle
   const pedestals = [];
   const order = ["tvg", "fide", "titans", "search", "hum", "education"];
+  const colGeo = new THREE.CylinderGeometry(0.32, 0.4, 1.05, 32), ringGeo = new THREE.TorusGeometry(0.33, 0.012, 8, 48);
+  const poolGeo = new THREE.CircleGeometry(1.4, 48), beamGeo = new THREE.CylinderGeometry(0.34, 0.34, 3.3, 32, 1, true);
+  const cols = [], rings = [], pools = [], beams = [];
   order.forEach((id, i) => {
     const side = i % 2 ? 1 : -1, z = -9 - i * 8.5, x = side * 2.6;
     const ped = new THREE.Group();
     ped.position.set(x, 0, z);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 1.05, 32), new THREE.MeshStandardMaterial({ color: 0x141a28, metalness: 0.9, roughness: 0.3 }));
-    col.position.y = 0.525; ped.add(col);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.012, 8, 48), new THREE.MeshBasicMaterial({ color: ACCENT, toneMapped: false }));
-    ring.rotation.x = Math.PI / 2; ring.position.y = 1.055; ped.add(ring);
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.4, 48), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.07, depthWrite: false }));
-    pool.rotation.x = -Math.PI / 2; pool.position.y = 0.01; ped.add(pool);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 3.3, 32, 1, true), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.035, side: THREE.DoubleSide, depthWrite: false }));
-    beam.position.y = 1.05 + 1.65; ped.add(beam);
+    ped.lookAt(0, 0, z + 3); // face the aisle
+    ped.updateMatrix();
+    cols.push(part(colGeo, 0, 0.525, 0, 0, 0, 0, ped.matrix));
+    rings.push(part(ringGeo, 0, 1.055, 0, Math.PI / 2, 0, 0, ped.matrix));
+    pools.push(part(poolGeo, 0, 0.01, 0, -Math.PI / 2, 0, 0, ped.matrix));
+    beams.push(part(beamGeo, 0, 1.05 + 1.65, 0, 0, 0, 0, ped.matrix));
     // caption
     const cc = document.createElement("canvas"); cc.width = 1024; cc.height = 220;
     const g = cc.getContext("2d");
@@ -244,10 +280,15 @@ function buildHall() {
     g.fillText(S[id].title.length > 26 ? S[id].title.slice(0, 25) + "…" : S[id].title, 512, 160);
     const cap = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.39), new THREE.MeshBasicMaterial({ map: textureFrom(cc), transparent: true, toneMapped: false, depthWrite: false }));
     cap.position.set(0, 2.55, 0); ped.add(cap);
-    ped.lookAt(0, 0, z + 3); // face the aisle
     scene.add(ped);
     pedestals.push({ id, group: ped, cap, base: new THREE.Vector3(x, 1.5, z) });
   });
+  scene.add(
+    mergedMesh(cols, new THREE.MeshStandardMaterial({ color: 0x141a28, metalness: 0.9, roughness: 0.3 })),
+    mergedMesh(rings, new THREE.MeshBasicMaterial({ color: ACCENT, toneMapped: false })),
+    mergedMesh(pools, new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.07, depthWrite: false })),
+    mergedMesh(beams, new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.035, side: THREE.DoubleSide, depthWrite: false })),
+  );
 
   // dust
   const dn = 700, dg = new THREE.BufferGeometry(), dp = new Float32Array(dn * 3);
@@ -334,28 +375,40 @@ function buildFide() {
   const seamMat = new THREE.MeshBasicMaterial({ color: ACCENT, toneMapped: false });
   const chMat = new THREE.MeshStandardMaterial({ color: 0x1b2335, metalness: 0.8, roughness: 0.4 });
   const fanMat = new THREE.MeshBasicMaterial({ color: 0x2c3c5c });
-  const fans = [];
+  const L = 26, Wd = 12;
+  const seamGeo = new THREE.BoxGeometry(0.06, 0.07, L), lampGeo = new THREE.PlaneGeometry(1.6, 0.5), chGeo = new THREE.BoxGeometry(2.4, 1.1, 2.4);
+  const halls = [], seams = [], lamps = [], chillers = [], fanPos = [];
   // two rows of halls lining an avenue that runs to the horizon
   for (const side of [-1, 1]) for (let k = 0; k < 7; k++) {
-    const L = 26, Wd = 12, H = 6 + (k % 3) * 1.5;
+    const H = 6 + (k % 3) * 1.5;
     const x = side * (16 + Wd / 2), z = -14 - k * (L + 6);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(Wd, H, L), hallMat); b.position.set(x, H / 2, z); s.add(b);
-    for (const yy of [1.4, H * 0.55, H - 0.4]) {
-      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, L), seamMat);
-      seam.position.set(x - side * (Wd / 2 + 0.02), yy, z); s.add(seam);
-    }
+    halls.push(part(new THREE.BoxGeometry(Wd, H, L), x, H / 2, z));
+    for (const yy of [1.4, H * 0.55, H - 0.4]) seams.push(part(seamGeo, x - side * (Wd / 2 + 0.02), yy, z));
     // loading-dock lights along the avenue side
-    for (let d = 0; d < 5; d++) {
-      const lamp = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ color: 0xcfe6ff, toneMapped: false }));
-      lamp.position.set(x - side * (Wd / 2 + 0.03), 2.6, z - L / 2 + 3 + d * 5); lamp.rotation.y = side * -Math.PI / 2; s.add(lamp);
-    }
+    for (let d = 0; d < 5; d++) lamps.push(part(lampGeo, x - side * (Wd / 2 + 0.03), 2.6, z - L / 2 + 3 + d * 5, 0, side * -Math.PI / 2));
     for (let c = 0; c < 6; c++) {
-      const ch = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 2.4), chMat); ch.position.set(x, H + 0.55, z - L / 2 + 2.5 + c * 4.2); s.add(ch);
-      const fan = new THREE.Mesh(new THREE.CircleGeometry(0.9, 6), fanMat); fan.rotation.x = -Math.PI / 2; fan.position.set(x, H + 1.12, ch.position.z); s.add(fan); fans.push(fan);
+      const cz = z - L / 2 + 2.5 + c * 4.2;
+      chillers.push(part(chGeo, x, H + 0.55, cz));
+      fanPos.push(new THREE.Vector3(x, H + 1.12, cz));
     }
   }
+  s.add(
+    mergedMesh(halls, hallMat),
+    mergedMesh(seams, seamMat),
+    mergedMesh(lamps, new THREE.MeshBasicMaterial({ color: 0xcfe6ff, toneMapped: false })),
+    mergedMesh(chillers, chMat),
+  );
+  // rooftop fans spin independently, so they are instanced rather than baked
+  const fans = new THREE.InstancedMesh(new THREE.CircleGeometry(0.9, 6), fanMat, fanPos.length);
+  const fanAngle = new Float32Array(fanPos.length), fanEuler = new THREE.Euler(), fanQ = new THREE.Quaternion(), fanM = new THREE.Matrix4(), unit = new THREE.Vector3(1, 1, 1);
+  const placeFans = () => {
+    fanPos.forEach((p, i) => { fanQ.setFromEuler(fanEuler.set(-Math.PI / 2, 0, fanAngle[i])); fans.setMatrixAt(i, fanM.compose(p, fanQ, unit)); });
+    fans.instanceMatrix.needsUpdate = true;
+  };
+  placeFans(); fans.computeBoundingSphere(); s.add(fans);
   // the avenue's centre line
-  for (let k = 0; k < 60; k++) { const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 1.6), new THREE.MeshBasicMaterial({ color: 0x3d5a86 })); dash.rotation.x = -Math.PI / 2; dash.position.set(0, 0.02, -10 - k * 4); s.add(dash); }
+  const dashGeo = new THREE.PlaneGeometry(0.15, 1.6);
+  s.add(mergedMesh(Array.from({ length: 60 }, (_, k) => part(dashGeo, 0, 0.02, -10 - k * 4, -Math.PI / 2)), new THREE.MeshBasicMaterial({ color: 0x3d5a86 })));
   // power: transmission towers with sagging lines bringing power to the campus
   const towerMat = new THREE.LineBasicMaterial({ color: 0x5d7aa6 });
   const towerPts = [];
@@ -379,10 +432,15 @@ function buildFide() {
   }
   s.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(cable, 3)), new THREE.LineBasicMaterial({ color: 0x7fa6e6, transparent: true, opacity: 0.6 })));
   // blinking aviation lights
-  const beacons = [];
-  for (const z of tz) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 8), new THREE.MeshBasicMaterial({ color: HOT, toneMapped: false })); b.position.set(52, 18.4, z); s.add(b); beacons.push(b); }
+  const beaconGeo = new THREE.SphereGeometry(0.25, 8, 8);
+  const beacons = mergedMesh(tz.map((z) => part(beaconGeo, 52, 18.4, z)), new THREE.MeshBasicMaterial({ color: HOT, toneMapped: false }));
+  s.add(beacons);
   addContent(w, S.fide, 7, 2.4, 5.4);
-  w.update = (dt, t) => { fans.forEach((f, i) => (f.rotation.z += dt * (4 + (i % 3)))); beacons.forEach((b) => (b.visible = Math.sin(t * 3) > 0)); };
+  w.update = (dt, t) => {
+    for (let i = 0; i < fanAngle.length; i++) fanAngle[i] += dt * (4 + (i % 3));
+    placeFans();
+    beacons.visible = Math.sin(t * 3) > 0;
+  };
   return w;
 }
 
@@ -503,11 +561,14 @@ function buildEducation() {
   s.add(new THREE.HemisphereLight(0xcfd8ff, 0x07080f, 0.7));
   const f = gridFloor(80, "rgba(238,241,247,0.12)", "rgba(238,241,247,0.04)", "#0a0c14"); s.add(f);
   const colMat = new THREE.MeshStandardMaterial({ color: 0x1a2030, metalness: 0.3, roughness: 0.6 });
+  const colGeo = new THREE.CylinderGeometry(0.45, 0.5, 12, 24), capGeo = new THREE.BoxGeometry(1.3, 0.12, 1.3);
+  const cols = [], caps = [];
   for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2, r = 16;
-    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 12, 24), colMat); c.position.set(Math.cos(a) * r, 6, Math.sin(a) * r); s.add(c);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 1.3), new THREE.MeshBasicMaterial({ color: ACCENT, toneMapped: false })); cap.position.set(c.position.x, 12, c.position.z); s.add(cap);
+    const a = (i / 18) * Math.PI * 2, r = 16, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    cols.push(part(colGeo, x, 6, z));
+    caps.push(part(capGeo, x, 12, z));
   }
+  s.add(mergedMesh(cols, colMat), mergedMesh(caps, new THREE.MeshBasicMaterial({ color: ACCENT, toneMapped: false })));
   const ring = new THREE.Mesh(new THREE.TorusGeometry(16, 0.05, 8, 160), new THREE.MeshBasicMaterial({ color: ACCENT, toneMapped: false }));
   ring.rotation.x = Math.PI / 2; ring.position.y = 12.1; s.add(ring);
   s.add(stars(1200, 150));
