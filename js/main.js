@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { person, sections } from "./content.js";
 import { TITANS } from "./titans_data.js";
+import { photoCone, placePhoto, undoPlacement, PARKED } from "./slice.js";
 
 // =====================================================================
 //  Renderer
@@ -104,7 +105,7 @@ function welcomeCanvas() {
   let y = pad + 640;
   for (const l of wrap(g, person.intro, W - pad * 2)) { g.fillText(l, pad, y); y += 66; }
   g.fillStyle = "#8b94a8"; g.font = `500 40px ${BODY}`;
-  g.fillText("Each photo down the aisle is a world. Pick one up, then step into it.", pad, H - pad + 20);
+  g.fillText("Each photo down the aisle is a world. Pick one up and place it, or step inside.", pad, H - pad + 20);
   return c;
 }
 function textureFrom(c) {
@@ -402,7 +403,7 @@ function buildFide() {
   const fans = new THREE.InstancedMesh(new THREE.CircleGeometry(0.9, 6), fanMat, fanPos.length);
   const fanAngle = new Float32Array(fanPos.length), fanEuler = new THREE.Euler(), fanQ = new THREE.Quaternion(), fanM = new THREE.Matrix4(), unit = new THREE.Vector3(1, 1, 1);
   const placeFans = () => {
-    fanPos.forEach((p, i) => { fanQ.setFromEuler(fanEuler.set(-Math.PI / 2, 0, fanAngle[i])); fans.setMatrixAt(i, fanM.compose(p, fanQ, unit)); });
+    fanPos.forEach((p, i) => { if (fans.userData.parked?.has(i)) { fans.setMatrixAt(i, PARKED); return; } fanQ.setFromEuler(fanEuler.set(-Math.PI / 2, 0, fanAngle[i])); fans.setMatrixAt(i, fanM.compose(p, fanQ, unit)); });
     fans.instanceMatrix.needsUpdate = true;
   };
   placeFans(); fans.computeBoundingSphere(); s.add(fans);
@@ -614,7 +615,7 @@ function makePolaroid(targetWorld, label) {
   const sp = targetWorld.spawn;
   cam.position.copy(sp.pos);
   cam.rotation.set(sp.pitch, sp.yaw, 0, "YXZ");
-  grp.userData = { world: targetWorld.id, rt, cam, photo };
+  grp.userData = { world: targetWorld.id, rt, cam, photo, noSlice: true };
   return grp;
 }
 const labels = { tvg: "the platform I built", fide: "data centre campus", titans: "8,746 functions", search: "search, from scratch", hum: "hum me a song", education: "where I learnt it" };
@@ -684,7 +685,7 @@ function pickUp(pol) {
   setHud();
 }
 function putBack() {
-  if (!held) return;
+  if (!held || transition) return;
   const pol = held;
   camera.remove(pol);
   held = null;
@@ -708,6 +709,100 @@ function stepIn() {
   };
   flash(0.0);
 }
+
+// ---------- placing a photo: its world is sliced into this one ----------
+// The photo camera sees a square 70° view, so at this distance the photo exactly
+// covers the cone it will cut: what was in the picture lands where it appeared.
+const HALF_FOV = THREE.MathUtils.degToRad(FOV / 2);
+const CONE_DIST = (PHOTO / 2) / Math.tan(HALF_FOV);
+const noSlice = (o) => o.isCamera || o.userData.noSlice;
+function placeHeld() {
+  if (!held || transition) return;
+  transition = {
+    t: 0, pol: held, mode: "place",
+    fromPos: held.position.clone(), fromQuat: held.quaternion.clone(),
+    toPos: new THREE.Vector3(0, -held.userData.photo.position.y, -CONE_DIST), toQuat: new THREE.Quaternion(),
+  };
+}
+function finishPlace() {
+  const pol = transition.pol, source = worlds[pol.userData.world];
+  camera.lookAt(tmp.copy(camera.position).add(lookDir(fwd)));
+  camera.updateMatrixWorld(true);
+  pol.userData.cam.updateMatrixWorld(true);
+  // maps the photo's world onto this one so the photo camera sits where our eye is
+  const transform = new THREE.Matrix4().multiplyMatrices(camera.matrixWorld, pol.userData.cam.matrixWorld.clone().invert());
+  const planes = photoCone(camera.matrixWorld, HALF_FOV, CONE_DIST);
+  camera.remove(pol);
+  held = null;
+  if (pol !== returnPhoto) { hall.scene.add(pol); pol.position.copy(pol.userData.home.pos); pol.quaternion.copy(pol.userData.home.quat); }
+
+  const lit = active.scene.children.some((o) => o.isLight && o.visible);
+  const record = placePhoto({ scene: active.scene, source: source.scene, planes, transform, skip: noSlice });
+  // lit materials from the photo need light, even in a world that had none
+  if (!lit) for (const l of source.scene.children) if (l.isLight) record.group.add(l.clone());
+  record.group.traverse((o) => { if (o.userData.link) clickables.push(o); });
+  (active.placed ??= []).push(record);
+  refreshSolids(active);
+  lastSafe.copy(camera.position);
+  transition = null;
+  flash(0.6);
+  setHud();
+}
+function undoPlace() {
+  if (transition || !active.placed?.length) return;
+  undoPlacement(active.scene, active.placed.pop());
+  refreshSolids(active);
+  if (!active.placed.length) { camera.position.y = EYE; vy = 0; active.clamp(camera.position); }
+  else if (groundAt(camera.position) === -Infinity) respawn();
+  flash(0.3);
+  setHud();
+}
+
+// ---------- walking on real geometry, once a world has photos placed in it ----------
+const STEP = 0.55, RADIUS = 0.3;
+const solidRay = new THREE.Raycaster(), rayO = new THREE.Vector3(), rayDir = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), hitN = new THREE.Vector3();
+const lastSafe = new THREE.Vector3();
+function refreshSolids(w) {
+  const solids = [];
+  (function walk(o) {
+    if (!o.visible || noSlice(o)) return;
+    if (o.isMesh && o.layers.mask !== 0 && !o.material.wireframe) solids.push(o);
+    for (const c of o.children) walk(c);
+  })(w.scene);
+  w.solids = solids;
+  // faint glows and light beams are not walls
+  w.walls = solids.filter((o) => !(o.material.transparent && o.material.opacity < 0.5) && o.material.visible);
+}
+function groundAt(p) {
+  solidRay.set(rayO.set(p.x, p.y - EYE + STEP, p.z), DOWN);
+  solidRay.far = 500;
+  const h = solidRay.intersectObjects(active.solids, false)[0];
+  return h ? h.point.y : -Infinity;
+}
+function blockWalls(dt) {
+  const sp = Math.hypot(vel.x, vel.z);
+  if (sp < 1e-4) return;
+  rayDir.set(vel.x / sp, 0, vel.z / sp);
+  for (const hgt of [0.35, 1.1]) {
+    solidRay.set(rayO.set(camera.position.x, camera.position.y - EYE + hgt, camera.position.z), rayDir);
+    solidRay.far = sp * dt + RADIUS;
+    const h = solidRay.intersectObjects(active.walls, false)[0];
+    if (!h?.face) continue;
+    hitN.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+    hitN.y = 0;
+    if (hitN.lengthSq() < 1e-4) continue;
+    hitN.normalize();
+    if (hitN.dot(rayDir) > 0) hitN.negate();
+    const into = vel.x * hitN.x + vel.z * hitN.z;
+    if (into < 0) { vel.x -= hitN.x * into; vel.z -= hitN.z * into; }
+  }
+}
+function respawn() {
+  const p = groundAt(lastSafe) > -Infinity ? lastSafe : active.spawn.pos;
+  camera.position.copy(p);
+  vel.set(0, 0, 0); vy = 0;
+}
+
 function finishStep() {
   const pol = transition.pol;
   camera.remove(pol);
@@ -755,7 +850,7 @@ canvas.addEventListener("click", () => {
 });
 function primaryAction() {
   if (transition) return;
-  if (held) { stepIn(); return; }
+  if (held) { placeHeld(); return; }
   if (aimed) { pickUp(aimed); return; }
   if (aimedLink) window.open(aimedLink, "_blank", "noopener");
 }
@@ -783,6 +878,7 @@ addEventListener("keydown", (e) => {
   if (k === "e") { if (held) stepIn(); else if (aimed) pickUp(aimed); }
   if (k === "q") putBack();
   if (k === "r" && active !== hall && !held) pickUp(returnPhoto);
+  if (k === "z" || k === "backspace") undoPlace();
 });
 addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
 function jump() { if (onGround) { vy = 5.4; onGround = false; } }
@@ -790,6 +886,8 @@ function jump() { if (onGround) { vy = 5.4; onGround = false; } }
 // on-screen buttons (touch)
 const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); };
 bind("btnJump", jump);
+bind("btnStep", () => { if (held) stepIn(); });
+bind("btnUndo", undoPlace);
 bind("btnBack", () => { if (active !== hall && !held) pickUp(returnPhoto); else if (held) putBack(); });
 const walkBtn = document.getElementById("btnWalk");
 if (walkBtn) {
@@ -808,12 +906,14 @@ function setHud() {
 function updatePrompt() {
   let t = "";
   const act = isTouch ? "Tap" : "Click";
+  const stepKey = isTouch ? "Step in" : "E", backKey = isTouch ? "Back" : "Q";
   if (transition) t = "";
-  else if (held === returnPhoto) t = `${act} to step back into the hall  ·  ${isTouch ? "Back" : "Q"} to put it down`;
-  else if (held) t = `${act} to step into the photo  ·  ${isTouch ? "Back" : "Q"} to put it back`;
+  else if (held === returnPhoto) t = `${act} to place the hall here  ·  ${stepKey} to step back into it  ·  ${backKey} to put it down`;
+  else if (held) t = `${act} to place this world here  ·  ${stepKey} to step into it  ·  ${backKey} to put it back`;
   else if (aimed) t = `${act} to pick up the photo`;
   else if (aimedLink) t = `${act} to open on GitHub`;
   else if (active !== hall) t = isTouch ? "Back: return to the hall" : "R: hold up the photo of the hall to go back";
+  if (!transition && !held && active.placed?.length) t = (t ? t + "  ·  " : "") + (isTouch ? "Undo: remove the last photo" : "Z: undo the last photo");
   if (prompt.textContent !== t) prompt.textContent = t;
 }
 
@@ -840,7 +940,11 @@ const tmp = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Ve
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  const dt = Math.min(clock.getDelta(), 0.05);
+  tick(dt, clock.elapsedTime);
+  requestAnimationFrame(frame);
+}
+function tick(dt, t) {
 
   if (!entered) {
     camera.position.set(Math.sin(t * 0.12) * 1.2, 1.8 + Math.sin(t * 0.3) * 0.05, 7 - (Math.sin(t * 0.05) * 0.5 + 0.5) * 5);
@@ -856,14 +960,27 @@ function frame() {
     if (target.lengthSq() > 1) target.normalize();
     target.multiplyScalar(speed);
     vel.lerp(target, onGround ? 0.18 : 0.05);
-    camera.position.addScaledVector(vel, dt);
-    // gravity & jump
-    vy -= 14 * dt;
-    camera.position.y += vy * dt;
-    if (camera.position.y <= EYE) { camera.position.y = EYE; vy = 0; onGround = true; }
-    else onGround = false;
-    // head bob when walking on the ground
-    active.clamp(camera.position);
+    if (active.placed?.length) {
+      // a world with photos placed in it: walk on its real, sliced geometry
+      blockWalls(dt);
+      camera.position.addScaledVector(vel, dt);
+      vy -= 14 * dt;
+      camera.position.y += vy * dt;
+      const g = groundAt(camera.position);
+      if (vy <= 0 && camera.position.y - EYE <= g) {
+        camera.position.y = g + EYE; vy = 0; onGround = true;
+        lastSafe.copy(camera.position);
+      } else onGround = false;
+      if (camera.position.y < -40) respawn();
+    } else {
+      camera.position.addScaledVector(vel, dt);
+      // gravity & jump
+      vy -= 14 * dt;
+      camera.position.y += vy * dt;
+      if (camera.position.y <= EYE) { camera.position.y = EYE; vy = 0; onGround = true; }
+      else onGround = false;
+      active.clamp(camera.position);
+    }
   }
 
   // what are we looking at?
@@ -876,7 +993,7 @@ function frame() {
       if (hit) aimed = hit.object.parent;
     }
     ray.far = 14;
-    const lk = ray.intersectObjects(clickables.filter((c) => c.parent && isInScene(c, active.scene)), false)[0];
+    const lk = ray.intersectObjects(clickables.filter((c) => isShownIn(c, active.scene)), false)[0];
     if (lk) aimedLink = lk.object.userData.link;
   }
   photos.forEach((p) => { const on = p === aimed; p.scale.setScalar(THREE.MathUtils.lerp(p.scale.x, on ? 1.12 : 1, 0.2)); });
@@ -888,7 +1005,7 @@ function frame() {
     const e = ease(transition.t);
     transition.pol.position.lerpVectors(transition.fromPos, transition.toPos, e);
     transition.pol.quaternion.slerpQuaternions(transition.fromQuat, transition.toQuat, e);
-    if (transition.t >= 1) finishStep();
+    if (transition.t >= 1) (transition.mode === "place" ? finishPlace : finishStep)();
   } else if (held) {
     // gentle sway while holding
     held.position.y = HOLD.y + Math.sin(t * 1.7) * 0.008;
@@ -898,9 +1015,8 @@ function frame() {
   for (const w of Object.values(worlds)) if (w === active || active === hall) w.update(dt, t);
   renderPreviews();
   renderer.render(active.scene, camera);
-  requestAnimationFrame(frame);
 }
-function isInScene(obj, scene) { let o = obj; while (o.parent) o = o.parent; return o === scene; }
+function isShownIn(obj, scene) { if (obj.layers.mask === 0) return false; let o = obj; while (o.parent) { if (!o.visible) return false; o = o.parent; } return o === scene; }
 
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
@@ -912,7 +1028,7 @@ document.fonts.ready.then(() => { window.__ready = true; });
 setTimeout(() => (window.__ready = true), 3000);
 frame();
 window.__hall = {
-  enter, pickUpIndex: (i) => pickUp(photos[i]), stepIn, back: () => pickUp(returnPhoto),
+  enter, pickUpIndex: (i) => pickUp(photos[i]), stepIn, place: placeHeld, undo: undoPlace, back: () => pickUp(returnPhoto),
   look: (y, p) => { yaw = y; pitch = p; }, goto: (x, z) => { camera.position.set(x, EYE, z); },
-  state: () => ({ world: active.id, held: held ? held.userData.world : null }),
+  state: () => ({ world: active.id, held: held ? held.userData.world : null, placed: active.placed?.length || 0, pos: camera.position.toArray().map((v) => +v.toFixed(2)) }),
 };
