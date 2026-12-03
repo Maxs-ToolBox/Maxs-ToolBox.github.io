@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Max Monaghan — classic view</title>
+<meta name="description" content="Max Monaghan: AI systems, data centre infrastructure and finance. Experience, projects and education.">
+<style>
+  @font-face { font-family:"Space Grotesk"; font-weight:500; font-display:swap; src:url(fonts/space-grotesk-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family:"Space Grotesk"; font-weight:700; font-display:swap; src:url(fonts/space-grotesk-latin-700-normal.woff2) format("woff2"); }
+  @font-face { font-family:"Inter"; font-weight:400; font-display:swap; src:url(fonts/inter-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family:"Inter"; font-weight:500; font-display:swap; src:url(fonts/inter-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family:"Inter"; font-weight:600; font-display:swap; src:url(fonts/inter-latin-600-normal.woff2) format("woff2"); }
+  :root { --bg:#05070d; --ink:#eef1f7; --muted:#8b94a8; --line:#1b2233; --accent:#58c7ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--ink); font:400 17px/1.6 Inter,system-ui,sans-serif; }
+  a { color:inherit; }
+  header.hero { position:relative; min-height:92vh; display:flex; flex-direction:column; justify-content:flex-end; padding:6vh 6vw;
+    background:linear-gradient(180deg, rgba(5,7,13,.2), rgba(5,7,13,.95)), url(assets/galaxy.jpg) right center / cover no-repeat; }
+  nav { position:absolute; top:24px; left:6vw; right:6vw; display:flex; justify-content:space-between; align-items:center; }
+  nav .mark { font:700 18px "Space Grotesk"; }
+  nav .links { display:flex; gap:10px; flex-wrap:wrap; }
+  nav .links a { font:500 12px/1 Inter; letter-spacing:.08em; text-transform:uppercase; padding:10px 14px; border:1px solid rgba(238,241,247,.22); border-radius:999px; text-decoration:none; }
+  nav .links a:hover { border-color:var(--ink); }
+  .eyebrow { font:600 13px/1 Inter; letter-spacing:.3em; text-transform:uppercase; color:var(--accent); }
+  h1 { font:700 clamp(64px,12vw,190px)/.86 "Space Grotesk"; letter-spacing:-.045em; margin-top:2.4vh; }
+  h1 .o { display:block; color:transparent; -webkit-text-stroke:2px var(--ink); }
+  .hero p { max-width:620px; margin-top:4vh; font-size:clamp(16px,1.3vw,20px); color:#c3c9d6; }
+  main { padding:0 6vw 10vh; }
+  section.chapter { display:grid; grid-template-columns: minmax(180px, 1fr) 3fr; gap:4vw; padding:9vh 0; border-top:1px solid var(--line); }
+  .chapter .num { font:500 13px/1 Inter; letter-spacing:.3em; color:var(--accent); }
+  .chapter .kicker { margin-top:14px; color:var(--muted); font-size:14px; }
+  .chapter h2 { font:700 clamp(36px,4.6vw,72px)/1 "Space Grotesk"; letter-spacing:-.03em; }
+  .chapter .role { margin-top:12px; color:var(--muted); font-weight:500; }
+  .chapter .lede { margin-top:22px; font-size:clamp(18px,1.6vw,23px); line-height:1.45; color:#e3e7ef; max-width:860px; }
+  .chapter ul { list-style:none; margin-top:26px; max-width:860px; }
+  .chapter li { position:relative; padding-left:34px; margin:12px 0; color:#b9c1d0; }
+  .chapter li::before { content:""; position:absolute; left:0; top:.8em; width:18px; height:2px; background:var(--accent); }
+  .chapter img { width:100%; max-width:860px; margin-top:30px; border-radius:6px; border:1px solid var(--line); display:block; }
+  .chapter .more { display:inline-block; margin-top:22px; color:var(--accent); font-weight:600; text-decoration:none; }
+  .skills { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:30px; margin-top:10px; }
+  .skills h3 { font:700 22px "Space Grotesk"; margin-bottom:12px; }
+  .skills span { display:inline-block; margin:0 8px 8px 0; padding:7px 12px; border:1px solid var(--line); border-radius:999px; font-size:14px; color:#c3c9d6; }
+  footer { padding:8vh 6vw; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:20px; justify-content:space-between; align-items:flex-end; }
+  footer .big { font:700 clamp(40px,6vw,96px)/.95 "Space Grotesk"; letter-spacing:-.03em; }
+  footer .big a { text-decoration:none; }
+  footer .big a:hover { color:var(--accent); }
+  @media (max-width: 760px) { section.chapter { grid-template-columns:1fr; gap:18px; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <nav>
+    <div class="mark">Max Monaghan</div>
+    <div class="links">
+      <a href="index.html">3D hall</a>
+      <a href="assets/Max_Monaghan_CV.pdf" download>CV</a>
+      <a href="https://github.com/Maxs-ToolBox" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/maxmonaghan/" target="_blank" rel="noopener">LinkedIn</a>
+    </div>
+  </nav>
+  <div class="eyebrow" id="tagline"></div>
+  <h1>Max <span class="o">Monaghan</span></h1>
+  <p id="intro"></p>
+</header>
+<main id="chapters"></main>
+<footer>
+  <div><div class="eyebrow">Get in touch</div><div class="big" id="contact"></div></div>
+  <div style="color:var(--muted);font-size:14px">London · English &amp; Spanish</div>
+</footer>
+<script type="module">
+  import { person, sections, skills } from "./js/content.js";
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  document.getElementById("tagline").textContent = person.tagline;
+  document.getElementById("intro").textContent = person.intro;
+  document.getElementById("contact").innerHTML = `<a href="mailto:${person.email}">Say hello →</a>`;
+  const host = document.getElementById("chapters");
+  sections.forEach((s, i) => {
+    host.insertAdjacentHTML("beforeend", `
+      <section class="chapter" id="${s.id}">
+        <div><div class="num">${String(i + 1).padStart(2, "0")}</div><div class="kicker">${esc(s.kicker)}</div></div>
+        <div>
+          <h2>${esc(s.title)}</h2>
+          <div class="role">${esc(s.role)}</div>
+          <p class="lede">${esc(s.lede)}</p>
+          <ul>${s.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>
+          ${s.image ? `<img src="${s.image}" alt="" loading="lazy">` : ""}
+          ${s.link ? `<a class="more" href="${s.link}" target="_blank" rel="noopener">Code and write-up on GitHub ↗</a>` : ""}
+        </div>
+      </section>`);
+  });
+  host.insertAdjacentHTML("beforeend", `
+    <section class="chapter" id="skills">
+      <div><div class="num">${String(sections.length + 1).padStart(2, "0")}</div><div class="kicker">Toolkit</div></div>
+      <div><h2>Skills</h2><div class="skills">${Object.entries(skills).map(([k, v]) =>
+        `<div><h3>${esc(k)}</h3>${v.map((x) => `<span>${esc(x)}</span>`).join("")}</div>`).join("")}</div></div>
+    </section>`);
+</script>
+</body>
+</html>

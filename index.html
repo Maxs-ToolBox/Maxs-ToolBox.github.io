@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Max Monaghan — AI systems · data centre infrastructure · finance</title>
+<meta name="description" content="Max Monaghan builds AI systems, with a background in data centre due diligence and finance. Walk through his work in a 3D data hall.">
+<meta property="og:title" content="Max Monaghan">
+<meta property="og:description" content="AI systems builder · data centre infrastructure · finance">
+<meta property="og:image" content="assets/galaxy.jpg">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<style>
+  @font-face { font-family:"Space Grotesk"; font-weight:400; font-display:swap; src:url(fonts/space-grotesk-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family:"Space Grotesk"; font-weight:500; font-display:swap; src:url(fonts/space-grotesk-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family:"Space Grotesk"; font-weight:700; font-display:swap; src:url(fonts/space-grotesk-latin-700-normal.woff2) format("woff2"); }
+  @font-face { font-family:"Inter"; font-weight:400; font-display:swap; src:url(fonts/inter-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family:"Inter"; font-weight:500; font-display:swap; src:url(fonts/inter-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family:"Inter"; font-weight:600; font-display:swap; src:url(fonts/inter-latin-600-normal.woff2) format("woff2"); }
+  :root { --bg:#05070d; --ink:#eef1f7; --muted:#8b94a8; --accent:#58c7ff; --hot:#ff4d6d; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { height:100%; background:var(--bg); color:var(--ink); font-family:Inter,system-ui,sans-serif; overflow:hidden; }
+  canvas#scene { touch-action:none; position:fixed; inset:0; width:100%; height:100%; display:block; }
+  a { color:inherit; }
+
+  /* Landing */
+  #landing { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; justify-content:flex-end;
+    padding:6vh 6vw; background:linear-gradient(180deg, rgba(5,7,13,.35) 0%, rgba(5,7,13,.7) 50%, rgba(5,7,13,.97) 100%);
+    transition:opacity .8s ease, visibility .8s; }
+  #landing.gone { opacity:0; visibility:hidden; }
+  #landing .eyebrow { font:500 13px/1 Inter; letter-spacing:.32em; text-transform:uppercase; color:var(--accent); margin-bottom:2.2vh; }
+  #landing h1 { font:700 clamp(64px, 13vw, 210px)/.86 "Space Grotesk",sans-serif; letter-spacing:-.045em; }
+  #landing h1 span { display:block; }
+  #landing h1 .outline { color:transparent; -webkit-text-stroke:2px var(--ink); }
+  #landing .row { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:3vh 4vw; margin-top:4vh; }
+  #landing p.lede { max-width:520px; font:400 clamp(15px,1.25vw,19px)/1.55 Inter; color:#c3c9d6; }
+  .btns { display:flex; flex-wrap:wrap; gap:12px; }
+  .btn { font:600 14px/1 Inter; letter-spacing:.04em; padding:16px 22px; border-radius:999px; border:1px solid rgba(238,241,247,.28);
+    background:rgba(238,241,247,.04); color:var(--ink); text-decoration:none; cursor:pointer; backdrop-filter:blur(6px); transition:all .2s; }
+  .btn:hover { border-color:var(--ink); background:rgba(238,241,247,.1); }
+  .btn.primary { background:var(--ink); color:#05070d; border-color:var(--ink); }
+  .btn.primary:hover { background:var(--accent); border-color:var(--accent); }
+
+  /* HUD */
+  #hud { position:fixed; inset:0; z-index:5; pointer-events:none; opacity:0; transition:opacity .8s .3s; }
+  #hud.on { opacity:1; }
+  #hud .top { position:absolute; top:22px; left:26px; right:26px; display:flex; justify-content:space-between; align-items:center; }
+  #hud .mark { font:700 18px/1 "Space Grotesk"; letter-spacing:-.02em; }
+  #hud .links { display:flex; gap:10px; pointer-events:auto; }
+  #hud .links a { font:500 12px/1 Inter; letter-spacing:.08em; text-transform:uppercase; padding:10px 14px; border:1px solid rgba(238,241,247,.22);
+    border-radius:999px; text-decoration:none; background:rgba(5,7,13,.5); backdrop-filter:blur(6px); }
+  #hud .links a:hover { border-color:var(--ink); }
+  #hud .bottom { position:absolute; left:26px; right:26px; bottom:24px; display:flex; justify-content:space-between; align-items:flex-end; gap:20px; }
+  #hud .where .n { font:500 12px/1 Inter; letter-spacing:.3em; color:var(--accent); }
+  #hud .where .t { font:700 clamp(20px,2.4vw,34px)/1.05 "Space Grotesk"; letter-spacing:-.02em; margin-top:8px; max-width:46vw; }
+  #hud .nav { display:flex; gap:10px; pointer-events:auto; }
+  #hud .navx button { width:54px; height:54px; border-radius:50%; border:1px solid rgba(238,241,247,.28); background:rgba(5,7,13,.55);
+    color:var(--ink); font:600 18px/1 Inter; cursor:pointer; backdrop-filter:blur(6px); }
+  #hud .navx button:hover { border-color:var(--ink); }
+  #hud .hint { position:absolute; left:50%; bottom:30px; transform:translateX(-50%); font:500 12px/1.6 Inter; color:var(--muted);
+    text-align:center; letter-spacing:.05em; transition:opacity 1s; }
+  #hud .hint kbd { font:600 11px Inter; padding:2px 6px; border:1px solid #3a4258; border-radius:4px; color:#c3c9d6; }
+  #hud .crosshair { position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:rgba(238,241,247,.85); box-shadow:0 0 0 2px rgba(5,7,13,.5); }
+  #hud .prompt { position:absolute; left:50%; bottom:110px; transform:translateX(-50%); font:600 13px/1 Inter; letter-spacing:.06em; color:#eef1f7;
+    text-shadow:0 1px 8px rgba(0,0,0,.8); white-space:nowrap; }
+  #hud .touch { display:none; gap:10px; pointer-events:auto; }
+  #hud .touch button { min-width:64px; height:56px; padding:0 14px; border-radius:28px; border:1px solid rgba(238,241,247,.3); background:rgba(5,7,13,.6); color:var(--ink); font:600 14px Inter; backdrop-filter:blur(6px); touch-action:none; }
+  #hud .paused { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); margin-top:-60px; font:600 12px/1 Inter; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); }
+  body.locked #hud .paused { display:none; }
+  @media (pointer: coarse) { #hud .touch { display:flex; } #hud .paused { display:none; } }
+  #flash { position:fixed; inset:0; z-index:6; background:#fff; opacity:0; pointer-events:none; }
+  #fallback { display:none; position:fixed; inset:0; z-index:20; align-items:center; justify-content:center; text-align:center; padding:8vw; }
+  @media (max-width: 720px) { #hud .hint { display:none; } #hud .where .t { max-width:60vw; } #hud .links a:nth-child(n+3) { display:none; } #hud .mark { font-size:15px; } }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<section id="landing">
+  <div class="eyebrow">Portfolio · London</div>
+  <h1><span>Max</span><span class="outline">Monaghan</span></h1>
+  <div class="row">
+    <p class="lede">I build AI systems, with a background in data centre due diligence and finance.
+      Step inside a data hall: every photo is a world you can walk into.</p>
+    <div class="btns">
+      <button class="btn primary" id="enter">Enter the data hall →</button>
+      <a class="btn" href="classic.html">Classic view</a>
+      <a class="btn" href="assets/Max_Monaghan_CV.pdf" download>Download CV</a>
+    </div>
+  </div>
+</section>
+
+<div id="hud">
+  <div class="top">
+    <div class="mark">Max Monaghan</div>
+    <div class="links">
+      <a href="classic.html">Classic</a>
+      <a href="assets/Max_Monaghan_CV.pdf" download>CV</a>
+      <a href="https://github.com/Maxs-ToolBox" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/maxmonaghan/" target="_blank" rel="noopener">LinkedIn</a>
+    </div>
+  </div>
+  <div class="crosshair"></div>
+  <div class="prompt" id="prompt"></div>
+  <div class="hint" id="hint"><kbd>Mouse</kbd> look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>Click</kbd> pick up a photo, click again to step into it · <kbd>R</kbd> return · <kbd>Esc</kbd> free the mouse</div>
+  <div class="bottom">
+    <div class="where"><div class="n" id="hudN">HUB</div><div class="t" id="hudT">The data hall</div></div>
+    <div class="touch"><button id="btnBack">Back</button><button id="btnWalk">▲</button><button id="btnJump">Jump</button></div>
+  </div>
+  <div class="paused">Click to look around</div>
+</div>
+
+<div id="flash"></div>
+<div id="fallback"><div>
+  <h2 style="font:700 40px 'Space Grotesk';margin-bottom:16px">Max Monaghan</h2>
+  <p style="color:#8b94a8;margin-bottom:24px">Your browser can't show the 3D view.</p>
+  <a class="btn primary" href="classic.html">Open the classic view</a>
+</div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
