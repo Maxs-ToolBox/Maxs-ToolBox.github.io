@@ -68,6 +68,11 @@
   body.locked #hud .paused { display:none; }
   @media (pointer: coarse) { #hud .touch { display:flex; } #hud .paused { display:none; } }
   #flash { position:fixed; inset:0; z-index:6; background:#fff; opacity:0; pointer-events:none; }
+  #hud .score { font:600 12px/1 Inter; letter-spacing:.06em; color:var(--accent); margin-top:10px; white-space:pre; }
+  #toast { position:fixed; top:86px; left:50%; z-index:7; max-width:min(92vw,720px); transform:translate(-50%,-8px); opacity:0; pointer-events:none;
+    padding:12px 20px; border-radius:999px; border:1px solid rgba(88,199,255,.45); background:rgba(5,7,13,.78); backdrop-filter:blur(6px);
+    font:600 14px/1.4 Inter; color:var(--ink); text-align:center; transition:opacity .35s, transform .35s; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
   #fallback { display:none; position:fixed; inset:0; z-index:20; align-items:center; justify-content:center; text-align:center; padding:8vw; }
   @media (max-width: 720px) { #hud .hint { display:none; } #hud .where .t { max-width:60vw; } #hud .links a:nth-child(n+3) { display:none; } #hud .mark { font-size:15px; } }
 </style>
@@ -101,15 +106,16 @@
   </div>
   <div class="crosshair"></div>
   <div class="prompt" id="prompt"></div>
-  <div class="hint" id="hint"><kbd>Mouse</kbd> look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>Click</kbd> pick up a photo, click again to place its world here · <kbd>E</kbd> step into it · <kbd>Z</kbd> undo · <kbd>R</kbd> return · <kbd>Esc</kbd> free the mouse</div>
+  <div class="hint" id="hint"><kbd>Mouse</kbd> look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>Click</kbd> pick up / step into a photo · <kbd>F</kbd> cut it into the world · <kbd>Z</kbd> undo · <kbd>R</kbd> return · <kbd>Esc</kbd> free the mouse</div>
   <div class="bottom">
-    <div class="where"><div class="n" id="hudN">HUB</div><div class="t" id="hudT">The data hall</div></div>
-    <div class="touch"><button id="btnBack">Back</button><button id="btnStep">Step in</button><button id="btnUndo">Undo</button><button id="btnWalk">▲</button><button id="btnJump">Jump</button></div>
+    <div class="where"><div class="n" id="hudN">HUB</div><div class="t" id="hudT">The data hall</div><div class="score" id="score"></div></div>
+    <div class="touch"><button id="btnBack">Back</button><button id="btnPlace">Place</button><button id="btnUndo">Undo</button><button id="btnWalk">▲</button><button id="btnJump">Jump</button></div>
   </div>
   <div class="paused">Click to look around</div>
 </div>
 
 <div id="flash"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="fallback"><div>
   <h2 style="font:700 40px 'Space Grotesk';margin-bottom:16px">Max Monaghan</h2>
   <p style="color:#8b94a8;margin-bottom:24px">Your browser can't show the 3D view.</p>

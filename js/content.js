@@ -26,6 +26,15 @@ export const sections = [
       "Lead the firm's ISO 27001-aligned data security programme",
       "Run finance end to end and negotiate client engagement agreements",
     ],
+    // Insight stations along the trail in this world, then the question at its end.
+    exhibits: [
+      { title: "First technical hire", body: "Joined The Venture Group in February 2026 as its first technical hire, to build the firm's internal systems from the ground up." },
+      { title: "The operations platform", body: "Designed and built the platform the firm runs on: project economics, revenue recognition, client profitability, timesheets and meetings." },
+      { title: "Agents that can use it", body: "Built an MCP server that gives LLM agents access to platform data, so the team can query and act on it in plain language. Agents also automate recurring finance, operations and research work." },
+      { title: "Straight into the books", body: "Pipelines from the platform into Xero turn timesheet and revenue data into accounting journals." },
+      { title: "Finance and security", body: "Runs bookkeeping, VAT, payroll, the three-year forecast and board packs, negotiates client engagement agreements, and leads the firm's ISO 27001-aligned data security programme." },
+    ],
+    quiz: { q: "What did Max build so LLM agents can use the platform's data?", options: ["A nightly CSV export", "An MCP server", "A browser extension"], answer: 1 },
   },
   {
     id: "fide",
@@ -39,6 +48,13 @@ export const sections = [
       "Analysed the UK data centre market: capacity growth, trends and competitive positioning",
       "Wrote Python scripts to automate the team's data workflows",
     ],
+    exhibits: [
+      { title: "Digital infrastructure advisory", body: "Associate Consultant at Fide Partners from March to September 2025, on technical and commercial due diligence of data centre operators across the Americas." },
+      { title: "A billion-dollar deal", body: "Supported technical and commercial due diligence on an Americas-based data centre operator in a billion-dollar transaction." },
+      { title: "Latin America", body: "Supported commercial due diligence on a Latin American multinational operator: revenue forecasts, pricing and market share." },
+      { title: "The UK market, automated", body: "Analysed the UK data centre market: capacity growth, trends and competitive positioning. Wrote Python scripts to automate the team's data workflows." },
+    ],
+    quiz: { q: "What was the Americas data centre due diligence for?", options: ["A billion-dollar transaction", "A seed funding round", "A planning application"], answer: 0 },
   },
   {
     id: "titans",
@@ -54,6 +70,14 @@ export const sections = [
     ],
     image: "assets/titans.jpg",
     link: "https://github.com/Maxs-ToolBox/titans-compiler-memory",
+    exhibits: [
+      { title: "The question", body: "Can a Titans-style neural memory, which keeps learning while the model generates, help a small LLM optimise compiler code?" },
+      { title: "The setup", body: "Fine-tuned Qwen2.5-1.5B on 79,409 LLVM IR optimisation pairs, with and without the memory, implemented so it keeps learning inside Hugging Face generate()." },
+      { title: "Proof, not vibes", body: "Every one of the 8,746 held-out outputs was verified formally with Alive2, and the models were compared with paired McNemar tests." },
+      { title: "The silent bug", body: "In bf16 the memory never trained while the loss looked healthy. Diagnosing it and switching to fp32 moved results by 19.5 points: the biggest effect in the study." },
+      { title: "The answer", body: "No: 62.6% vs 62.5% vs 62.4% proven correct, with any gain above 0.35 points ruled out. Five 1.6B-parameter runs on a SLURM cluster and rented A100/H200 GPUs, for about $160." },
+    ],
+    quiz: { q: "Did the test-time memory help the model optimise code?", options: ["Yes, by 19.5 points", "Only in bf16", "No: 62.6% vs 62.5% vs 62.4%"], answer: 2 },
   },
   {
     id: "search",
@@ -69,6 +93,13 @@ export const sections = [
     ],
     image: "assets/search.jpg",
     link: "https://github.com/Maxs-ToolBox/Search-Engine-BM25-expanded",
+    exhibits: [
+      { title: "From scratch", body: "Full-text retrieval over the TREC Disk 4 & 5 news collections, built as a group project. Max built most of the system." },
+      { title: "The index", body: "A positional field index across titles and bodies, with stemming and stopword removal." },
+      { title: "Ranking", body: "BM25F with phrase and proximity bonuses, plus WordNet query expansion controlled for topic drift." },
+      { title: "Neural reranking", body: "The top 50 results are reranked with an MS MARCO MiniLM cross-encoder. Six ranking variants were compared step by step, with a Streamlit app and a CLI." },
+    ],
+    quiz: { q: "What reranks the top 50 results?", options: ["PageRank", "A cross-encoder", "A random forest"], answer: 1 },
   },
   {
     id: "hum",
@@ -83,6 +114,12 @@ export const sections = [
     ],
     image: "assets/hum.jpg",
     link: "https://github.com/Maxs-ToolBox/hum-melody-classifier",
+    exhibits: [
+      { title: "The task", body: "Recognise which song someone is humming or whistling, on speakers the model has never heard." },
+      { title: "The features", body: "MFCC, spectral and chroma features fused into a 751-dimensional vector per clip, reduced with PCA and classified with an RBF SVM." },
+      { title: "No leakage", body: "Speaker-disjoint splits and speaker-grouped cross-validation, so it learns the tune, not the voice: 33% against 12.5% chance, with cross-validation matching test." },
+    ],
+    quiz: { q: "How accurate was it on speakers it had never heard?", options: ["12.5%", "95%", "33%, against 12.5% chance"], answer: 2 },
   },
   {
     id: "education",
@@ -95,6 +132,14 @@ export const sections = [
       "Risk & Decision-Making for Data Science & AI · Programming for AI (Python)",
       "Ethics, Regulation & Law in Digital Information Processing",
     ],
+    exhibits: [
+      { title: "MSc Data Science & AI", body: "Queen Mary University of London, 2025–26, Distinction. Machine learning, information retrieval, data mining, statistics, programming, risk & decision-making, and ethics, regulation & law." },
+      { title: "Business & finance", body: "Business Management with Accounting & Finance at Nottingham Trent University, 2021–24, First Class. CFA Level I passed." },
+      { title: "Freelance & Tideway", body: "Freelance data & finance analyst for early-stage startups preparing to raise (2025–26), and an ESG database tracking sustainability metrics across the Thames Tideway Tunnel (2025)." },
+      { title: "Breathe Events", body: "Co-founded an events company at university: sold out consistently, with a 145% return on investment." },
+      { title: "Barcelona", body: "Ran logistics for a full trade expo in Málaga on an internship in Barcelona. English and Spanish, both native." },
+    ],
+    quiz: { q: "What return on investment did Breathe Events make?", options: ["It broke even", "145%", "10x"], answer: 1 },
   },
   {
     id: "earlier",

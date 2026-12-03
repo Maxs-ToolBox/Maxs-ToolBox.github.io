@@ -105,7 +105,7 @@ function welcomeCanvas() {
   let y = pad + 640;
   for (const l of wrap(g, person.intro, W - pad * 2)) { g.fillText(l, pad, y); y += 66; }
   g.fillStyle = "#8b94a8"; g.font = `500 40px ${BODY}`;
-  g.fillText("Each photo down the aisle is a world. Pick one up and place it, or step inside.", pad, H - pad + 20);
+  g.fillText("Each photo is a world: step inside, follow the trail, collect the insights.", pad, H - pad + 20);
   return c;
 }
 function textureFrom(c) {
@@ -202,6 +202,15 @@ const mergedMesh = (parts, material) => new THREE.Mesh(mergeGeometries(parts), m
 // =====================================================================
 //  Worlds
 // =====================================================================
+// Progress through the trails, kept in this browser.
+const SAVE_KEY = "mm-hall-progress-v1";
+const progress = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })();
+progress.insights ??= []; progress.stars ??= [];
+const saveProgress = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); } catch {} };
+
+// Every world's trail runs straight ahead of the spawn; scenery keeps out of it.
+const TRAIL_END = -60;
+const inTrail = (x, z, halfWidth) => Math.abs(x) < halfWidth && z < 2 && z > TRAIL_END;
 const worlds = {};
 const S = Object.fromEntries(sections.map((s) => [s.id, s]));
 
@@ -272,17 +281,28 @@ function buildHall() {
     rings.push(part(ringGeo, 0, 1.055, 0, Math.PI / 2, 0, 0, ped.matrix));
     pools.push(part(poolGeo, 0, 0.01, 0, -Math.PI / 2, 0, 0, ped.matrix));
     beams.push(part(beamGeo, 0, 1.05 + 1.65, 0, 0, 0, 0, ped.matrix));
-    // caption
-    const cc = document.createElement("canvas"); cc.width = 1024; cc.height = 220;
-    const g = cc.getContext("2d");
-    g.fillStyle = "#58c7ff"; g.font = `600 44px ${BODY}`; g.textAlign = "center";
-    g.fillText(String(i + 1).padStart(2, "0") + "  ·  " + S[id].kicker.toUpperCase(), 512, 70);
-    g.fillStyle = "#eef1f7"; g.font = `700 64px ${HEAD}`;
-    g.fillText(S[id].title.length > 26 ? S[id].title.slice(0, 25) + "…" : S[id].title, 512, 160);
-    const cap = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.39), new THREE.MeshBasicMaterial({ map: textureFrom(cc), transparent: true, toneMapped: false, depthWrite: false }));
-    cap.position.set(0, 2.55, 0); ped.add(cap);
+    // caption, with this world's progress underneath
+    const cc = document.createElement("canvas"); cc.width = 1024; cc.height = 300;
+    const tex = textureFrom(cc);
+    const drawCaption = () => {
+      const g = cc.getContext("2d");
+      g.clearRect(0, 0, cc.width, cc.height);
+      g.textAlign = "center";
+      g.fillStyle = "#58c7ff"; g.font = `600 44px ${BODY}`;
+      g.fillText(String(i + 1).padStart(2, "0") + "  ·  " + S[id].kicker.toUpperCase(), 512, 70);
+      g.fillStyle = "#eef1f7"; g.font = `700 64px ${HEAD}`;
+      g.fillText(S[id].title.length > 26 ? S[id].title.slice(0, 25) + "…" : S[id].title, 512, 160);
+      const n = S[id].exhibits?.length || 0, got = (S[id].exhibits || []).filter((_, k) => progress.insights.includes(`${id}:${k}`)).length;
+      const star = progress.stars.includes(id), done = got === n && star;
+      g.fillStyle = done ? "#5cffb0" : "#8b94a8"; g.font = `600 40px ${BODY}`;
+      g.fillText(`◆ ${got}/${n} insights   ${star ? "★" : "☆"} question${done ? "   ·   complete" : ""}`, 512, 250);
+      tex.needsUpdate = true;
+    };
+    drawCaption();
+    const cap = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.527), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthWrite: false }));
+    cap.position.set(0, 2.6, 0); ped.add(cap);
     scene.add(ped);
-    pedestals.push({ id, group: ped, cap, base: new THREE.Vector3(x, 1.5, z) });
+    pedestals.push({ id, group: ped, cap, drawCaption, base: new THREE.Vector3(x, 1.5, z) });
   });
   scene.add(
     mergedMesh(cols, new THREE.MeshStandardMaterial({ color: 0x141a28, metalness: 0.9, roughness: 0.3 })),
@@ -341,7 +361,7 @@ function buildTVG() {
   const tops = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 0.05, 1.02), new THREE.MeshBasicMaterial({ toneMapped: false }), N);
   const m4 = new THREE.Matrix4(), linePts = [], lineCols = [];
   for (let i = 0; i < N; i++) {
-    let x, z; do { x = (rand() - 0.5) * 90; z = -rand() * 80 + 20; } while (Math.hypot(x, z + 4) < 10);
+    let x, z; do { x = (rand() - 0.5) * 90; z = -rand() * 80 + 20; } while (Math.hypot(x, z + 4) < 10 || inTrail(x, z, 9));
     const h = 0.6 + Math.pow(rand(), 2.2) * 14, wd = 0.6 + rand() * 1.4;
     m4.compose(new THREE.Vector3(x, h / 2, z), new THREE.Quaternion(), new THREE.Vector3(wd, h, wd)); bars.setMatrixAt(i, m4);
     m4.compose(new THREE.Vector3(x, h, z), new THREE.Quaternion(), new THREE.Vector3(wd, 1, wd)); tops.setMatrixAt(i, m4);
@@ -495,7 +515,7 @@ function buildSearch() {
   const pts = [], cols = [];
   for (let k = 0; k < 900; k++) {
     let p = new THREE.Vector3((rand() - 0.5) * 80, 0.5 + rand() * 14, -rand() * 80 + 15);
-    if (Math.hypot(p.x, p.z) < 7) p.x += 10;
+    if (Math.hypot(p.x, p.z) < 7 || inTrail(p.x, p.z, 8)) p.x += p.x < 0 ? -12 : 12;
     const c = rand() < 0.08 ? HOT : cmap(rand());
     for (let st = 0; st < 40; st++) {
       const d = field(p.x, p.y, p.z).normalize().multiplyScalar(0.6);
@@ -543,7 +563,8 @@ function buildHum() {
     const p = geo.attributes.position.array;
     for (let i = 0; i < p.length; i += 3) {
       const x = base[i], z = base[i + 2], r = Math.hypot(x, z);
-      const amp = THREE.MathUtils.smoothstep(r, 5, 14);
+      // calm where you stand and along the trail
+      const amp = THREE.MathUtils.smoothstep(r, 5, 14) * (inTrail(0, z, 1) ? THREE.MathUtils.smoothstep(Math.abs(x), 6.5, 12) : 1);
       const h = (Math.sin(r * 0.35 - t * 1.6) * 1.4 + Math.sin(x * 0.18 + t * 0.9) * 0.8 + Math.cos(z * 0.21 - t * 0.7) * 0.6) * amp;
       p[i + 1] = h;
       c.copy(cmap(THREE.MathUtils.clamp((h + 2.5) / 5, 0, 1)));
@@ -566,6 +587,7 @@ function buildEducation() {
   const cols = [], caps = [];
   for (let i = 0; i < 18; i++) {
     const a = (i / 18) * Math.PI * 2, r = 16, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (inTrail(x, z, 6)) continue; // a gateway for the trail
     cols.push(part(colGeo, x, 6, z));
     caps.push(part(capGeo, x, 12, z));
   }
@@ -589,6 +611,194 @@ worlds.titans = buildTitans();
 worlds.search = buildSearch();
 worlds.hum = buildHum();
 worlds.education = buildEducation();
+
+// =====================================================================
+//  The game: a trail through each world, insights to read, a question at the end
+// =====================================================================
+const MINT = new THREE.Color("#5cffb0");
+const TOTAL_INSIGHTS = sections.reduce((n, s) => n + (s.exhibits?.length || 0), 0);
+const TOTAL_STARS = sections.filter((s) => s.quiz).length;
+const READ_TIME = 2.2;   // seconds of reading in range to collect an insight
+const READ_RANGE = 3.4;
+
+function cardCanvas(kicker, title, body, W = 1024, H = 640) {
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = "rgba(8,11,20,0.94)"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "rgba(88,199,255,0.5)"; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
+  const pad = 64;
+  let y = pad + 24;
+  g.fillStyle = "#58c7ff"; g.font = `600 28px ${BODY}`; g.fillText(kicker, pad, y);
+  g.fillStyle = "#eef1f7"; g.font = `700 60px ${HEAD}`;
+  for (const l of wrap(g, title, W - pad * 2)) { y += 70; g.fillText(l, pad, y); }
+  if (body) {
+    y += 22; g.fillStyle = "#c3c9d6"; g.font = `500 34px ${BODY}`;
+    for (const l of wrap(g, body, W - pad * 2)) { y += 46; g.fillText(l, pad, y); }
+  }
+  return c;
+}
+function labelCanvas(text, sub) {
+  const c = document.createElement("canvas"); c.width = 768; c.height = 200;
+  const g = c.getContext("2d");
+  g.fillStyle = "rgba(8,11,20,0.9)"; g.fillRect(0, 0, 768, 200);
+  g.strokeStyle = "rgba(238,241,247,0.35)"; g.lineWidth = 3; g.strokeRect(2, 2, 764, 196);
+  g.textAlign = "center";
+  g.fillStyle = "#58c7ff"; g.font = `700 32px ${HEAD}`; g.fillText(sub, 384, 46);
+  g.fillStyle = "#eef1f7"; g.font = `600 46px ${BODY}`;
+  const ls = wrap(g, text, 720).slice(0, 2);
+  ls.forEach((l, i) => g.fillText(l, 384, 108 + i * 52 + (ls.length === 1 ? 22 : 0)));
+  return c;
+}
+
+function buildTrail(w, sec) {
+  const ex = sec.exhibits || [], n = ex.length, s = w.scene;
+  if (!n) return;
+  const GAP = 7.5, AMP = 5.5, Y = 0.03;
+  const nodes = [new THREE.Vector2(0, 0)];
+  ex.forEach((_, i) => nodes.push(new THREE.Vector2((i % 2 ? 1 : -1) * AMP, -11 - i * GAP)));
+  const gateZ = -11 - n * GAP - 2.5;
+  nodes.push(new THREE.Vector2(0, gateZ), new THREE.Vector2(0, gateZ - 3.5));
+
+  // the glowing path, merged into two draw calls
+  const strips = [], lines = [], joints = [];
+  const jointGeo = new THREE.CircleGeometry(1.15, 32).rotateX(-Math.PI / 2);
+  for (let i = 0; i + 1 < nodes.length; i++) {
+    const a = nodes[i], b = nodes[i + 1], len = a.distanceTo(b), yaw = Math.atan2(b.x - a.x, b.y - a.y);
+    strips.push(part(new THREE.PlaneGeometry(2.3, len).rotateX(-Math.PI / 2), (a.x + b.x) / 2, Y, (a.y + b.y) / 2, 0, yaw));
+    lines.push(part(new THREE.PlaneGeometry(0.06, len).rotateX(-Math.PI / 2), (a.x + b.x) / 2, Y + 0.005, (a.y + b.y) / 2, 0, yaw));
+    joints.push(part(jointGeo, b.x, Y, b.y));
+  }
+  s.add(mergedMesh(strips.concat(joints), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.09, depthWrite: false, toneMapped: false })));
+  s.add(mergedMesh(lines, new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false })));
+
+  // insight stations
+  const ringGeo = new THREE.TorusGeometry(1.35, 0.025, 8, 64).rotateX(Math.PI / 2), rings = [];
+  const stations = ex.map((e, i) => {
+    const node = nodes[i + 1], side = i % 2 ? 1 : -1, id = `${sec.id}:${i}`;
+    rings.push(part(ringGeo, node.x, Y + 0.01, node.y));
+    const grp = new THREE.Group();
+    grp.position.set(node.x, 0, node.y - 1.5);
+    grp.rotation.y = -side * 0.35; // turned towards the path
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.75), new THREE.MeshBasicMaterial({ map: textureFrom(cardCanvas(`INSIGHT ${i + 1} OF ${n}`, e.title, e.body)), toneMapped: false }));
+    panel.position.y = 2.05; grp.add(panel);
+    const barBg = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.05), new THREE.MeshBasicMaterial({ color: 0x1a2235, toneMapped: false }));
+    barBg.position.set(0, 1.1, 0.005); grp.add(barBg);
+    const fill = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.05).translate(1.4, 0, 0), new THREE.MeshBasicMaterial({ color: ACCENT, toneMapped: false }));
+    fill.position.set(-1.4, 1.1, 0.01); fill.scale.x = 0.0001; grp.add(fill);
+    s.add(grp);
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), new THREE.MeshBasicMaterial({ color: ACCENT, toneMapped: false }));
+    orb.position.set(node.x, 1.05, node.y - 0.4); s.add(orb);
+    const st = { id, title: e.title, node, panel, fill, orb, read: 0, got: false };
+    if (progress.insights.includes(id)) markGot(st);
+    return st;
+  });
+  s.add(mergedMesh(rings, new THREE.MeshBasicMaterial({ color: ACCENT, toneMapped: false })));
+
+  // the question, and three gates to walk through
+  let gates = [];
+  if (sec.quiz) {
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.6), new THREE.MeshBasicMaterial({ map: textureFrom(cardCanvas("QUESTION  ·  WALK THROUGH YOUR ANSWER", sec.quiz.q, "", 1536, 340)), toneMapped: false }));
+    q.position.set(0, 5.05, gateZ - 0.4); s.add(q);
+    gates = sec.quiz.options.map((opt, k) => {
+      const x = (k - 1) * 3.4, mat = new THREE.MeshBasicMaterial({ color: 0x5d7aa6, toneMapped: false });
+      const post = new THREE.BoxGeometry(0.16, 3.4, 0.16), top = new THREE.BoxGeometry(2.6, 0.16, 0.16);
+      s.add(mergedMesh([part(post, x - 1.22, 1.7, gateZ), part(post, x + 1.22, 1.7, gateZ), part(top, x, 3.4, gateZ)], mat));
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.625), new THREE.MeshBasicMaterial({ map: textureFrom(labelCanvas(opt, "ABC"[k])), toneMapped: false }));
+      label.position.set(x, 3.95, gateZ); s.add(label);
+      return { x, correct: k === sec.quiz.answer, mat, flash: 0 };
+    });
+    if (progress.stars.includes(sec.id)) gates.forEach((g) => { if (g.correct) g.mat.color.copy(MINT); });
+  }
+
+  // you can always walk the trail, whatever the world's own bounds
+  const segs = [];
+  for (let i = 0; i + 1 < nodes.length; i++) segs.push([nodes[i], nodes[i + 1]]);
+  const R = 3.2, own = w.clamp, o = new THREE.Vector3(), ab = new THREE.Vector2(), ap = new THREE.Vector2();
+  w.clamp = (v) => {
+    o.copy(v); own(o);
+    if (o.x === v.x && o.z === v.z) return;
+    let best = null, bestGap = Infinity;
+    for (const [a, b] of segs) {
+      ab.subVectors(b, a); ap.set(v.x - a.x, v.z - a.y);
+      const t = THREE.MathUtils.clamp(ap.dot(ab) / ab.lengthSq(), 0, 1), cx = a.x + ab.x * t, cz = a.y + ab.y * t;
+      const d = Math.hypot(v.x - cx, v.z - cz);
+      if (d <= R) return;
+      if (d - R < bestGap) { bestGap = d - R; best = [cx, cz, d]; }
+    }
+    if (Math.hypot(v.x - o.x, v.z - o.z) <= bestGap) { v.x = o.x; v.z = o.z; return; }
+    const [cx, cz, d] = best;
+    v.x = cx + (v.x - cx) * R / d; v.z = cz + (v.z - cz) * R / d;
+  };
+  w.trail = { sec, stations, gates, gateZ, lastZ: null };
+}
+function markGot(st) {
+  st.got = true; st.read = 1;
+  st.fill.scale.x = 1; st.fill.material.color.copy(MINT);
+  st.orb.material.color.copy(MINT); st.orb.scale.setScalar(0.55);
+}
+for (const [id, w] of Object.entries(worlds)) if (id !== "hall") buildTrail(w, S[id]);
+
+const toastEl = document.getElementById("toast"), scoreEl = document.getElementById("score");
+let toastTimer = 0;
+function toast(msg, ms = 2800) {
+  if (!toastEl) return;
+  toastEl.textContent = msg; toastEl.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove("on"), ms);
+}
+function updateScore() {
+  if (scoreEl) scoreEl.textContent = `◆ ${progress.insights.length}/${TOTAL_INSIGHTS} insights   ★ ${progress.stars.length}/${TOTAL_STARS} questions`;
+}
+function progressChanged() {
+  saveProgress(); updateScore();
+  for (const p of hall.pedestals) p.drawCaption();
+  if (progress.insights.length === TOTAL_INSIGHTS && progress.stars.length === TOTAL_STARS)
+    setTimeout(() => toast("You've seen everything. Thanks for exploring! Say hello on LinkedIn, or grab the CV (top right).", 7000), 3000);
+}
+const _toPanel = new THREE.Vector3(), _look = new THREE.Vector3(), _pp = new THREE.Vector3();
+function updateTrail(dt, t) {
+  const tr = active.trail;
+  if (!tr) return;
+  lookDir(_look);
+  for (const st of tr.stations) {
+    st.orb.rotation.y += dt * 1.6;
+    st.orb.position.y = 1.05 + Math.sin(t * 2 + st.node.x) * 0.06;
+    if (st.got) continue;
+    const near = Math.hypot(camera.position.x - st.node.x, camera.position.z - st.node.y) < READ_RANGE;
+    st.panel.getWorldPosition(_pp);
+    const facing = near && _look.dot(_toPanel.subVectors(_pp, camera.position).normalize()) > 0.82;
+    st.read = THREE.MathUtils.clamp(st.read + (facing ? dt / READ_TIME : -dt * 0.15), 0, 1);
+    st.fill.scale.x = Math.max(0.0001, st.read);
+    if (st.read >= 1) {
+      markGot(st);
+      progress.insights.push(st.id);
+      const left = tr.stations.filter((s) => !s.got).length;
+      toast(`◆ Insight found: ${st.title}  ·  ${left ? `${left} more on this trail` : tr.gates.length && !progress.stars.includes(tr.sec.id) ? "now answer the question at the end" : "trail complete"}`);
+      flash(0.15);
+      progressChanged();
+    }
+  }
+  // walking through a gate answers the question
+  const z = camera.position.z;
+  if (tr.lastZ !== null && tr.lastZ > tr.gateZ && z <= tr.gateZ) {
+    const g = tr.gates.find((g) => Math.abs(camera.position.x - g.x) < 1.25);
+    if (g && g.correct) {
+      g.mat.color.copy(MINT);
+      if (!progress.stars.includes(tr.sec.id)) { progress.stars.push(tr.sec.id); progressChanged(); }
+      toast("★ Correct!  Hold up the hall photo (R) to head back.", 4000);
+      flash(0.35);
+    } else if (g) {
+      g.flash = 1;
+      toast("Not quite. The answer is on one of the insights back along the trail.", 3600);
+    }
+  }
+  tr.lastZ = z;
+  for (const g of tr.gates) if (g.flash > 0) {
+    g.flash = Math.max(0, g.flash - dt * 0.8);
+    g.mat.color.setHex(0x5d7aa6).lerp(new THREE.Color(HOT), g.flash);
+    if (g.correct && progress.stars.includes(tr.sec.id)) g.mat.color.copy(MINT);
+  }
+}
+updateScore();
 
 // =====================================================================
 //  Polaroids: each one is a live window into its world
@@ -669,6 +879,7 @@ function enterWorld(w, pose) {
   w.scene.add(camera);
   camera.position.copy(pose.pos);
   yaw = pose.yaw; pitch = pose.pitch; vy = 0; onGround = true;
+  if (w.trail) w.trail.lastZ = null;
   setHud();
 }
 
@@ -822,6 +1033,10 @@ function finishStep() {
     pol.quaternion.copy(pol.userData.home.quat);
     const w = worlds[pol.userData.world];
     enterWorld(w, w.spawn);
+    if (w.trail) {
+      const left = w.trail.stations.filter((st) => !st.got).length, star = progress.stars.includes(w.trail.sec.id);
+      toast(left || !star ? `Follow the trail: ${left ? `${left} insight${left > 1 ? "s" : ""} to read` : "all insights read"}${star ? "" : ", then a question at the end"}` : "Trail complete. Explore, or R to head back", 4200);
+    }
     // the return photo shows the hall from where we'll land
     const p = fromPedestal.base;
     returnPhoto.userData.cam.position.set(p.x * 0.15, EYE, p.z + 3.2);
@@ -850,7 +1065,7 @@ canvas.addEventListener("click", () => {
 });
 function primaryAction() {
   if (transition) return;
-  if (held) { placeHeld(); return; }
+  if (held) { stepIn(); return; }
   if (aimed) { pickUp(aimed); return; }
   if (aimedLink) window.open(aimedLink, "_blank", "noopener");
 }
@@ -876,6 +1091,7 @@ addEventListener("keydown", (e) => {
   keys[k] = true;
   if (k === " ") { e.preventDefault(); jump(); }
   if (k === "e") { if (held) stepIn(); else if (aimed) pickUp(aimed); }
+  if (k === "f") placeHeld();
   if (k === "q") putBack();
   if (k === "r" && active !== hall && !held) pickUp(returnPhoto);
   if (k === "z" || k === "backspace") undoPlace();
@@ -886,7 +1102,7 @@ function jump() { if (onGround) { vy = 5.4; onGround = false; } }
 // on-screen buttons (touch)
 const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); };
 bind("btnJump", jump);
-bind("btnStep", () => { if (held) stepIn(); });
+bind("btnPlace", placeHeld);
 bind("btnUndo", undoPlace);
 bind("btnBack", () => { if (active !== hall && !held) pickUp(returnPhoto); else if (held) putBack(); });
 const walkBtn = document.getElementById("btnWalk");
@@ -906,10 +1122,10 @@ function setHud() {
 function updatePrompt() {
   let t = "";
   const act = isTouch ? "Tap" : "Click";
-  const stepKey = isTouch ? "Step in" : "E", backKey = isTouch ? "Back" : "Q";
+  const placeKey = isTouch ? "Place" : "F", backKey = isTouch ? "Back" : "Q";
   if (transition) t = "";
-  else if (held === returnPhoto) t = `${act} to place the hall here  ·  ${stepKey} to step back into it  ·  ${backKey} to put it down`;
-  else if (held) t = `${act} to place this world here  ·  ${stepKey} to step into it  ·  ${backKey} to put it back`;
+  else if (held === returnPhoto) t = `${act} to step back into the hall  ·  ${placeKey} to cut the hall into this world  ·  ${backKey} to put it down`;
+  else if (held) t = `${act} to step into the photo  ·  ${placeKey} to cut it into this world  ·  ${backKey} to put it back`;
   else if (aimed) t = `${act} to pick up the photo`;
   else if (aimedLink) t = `${act} to open on GitHub`;
   else if (active !== hall) t = isTouch ? "Back: return to the hall" : "R: hold up the photo of the hall to go back";
@@ -1012,6 +1228,7 @@ function tick(dt, t) {
   }
 
   camera.lookAt(tmp.copy(camera.position).add(lookDir(fwd)));
+  if (entered && !transition) updateTrail(dt, t);
   for (const w of Object.values(worlds)) if (w === active || active === hall) w.update(dt, t);
   renderPreviews();
   renderer.render(active.scene, camera);
